@@ -1,6 +1,6 @@
-# Auto Title AA
+# Auto Title [AA] for bb
 
-Keep the title that still fits. Auto Title AA rechecks a BB thread after its first human message and then every ten by default. It renames the thread only when the title no longer describes the work, and leaves hand-written titles alone when it can distinguish them. Checks run on the thread's own provider with a model you pick per provider, and with [Claude Profiles AA](../claude-profiles-aa) on the Claude account the thread itself uses.
+Keep the title that still fits. Auto Title AA rechecks a BB thread after its first human message and then every ten by default. It renames the thread only when the title no longer describes the work, and leaves hand-written titles alone when it can distinguish them. Checks run on the thread's own provider with a model you pick per provider, and with [Claude Profiles [AA]](https://github.com/abashev/bb-plugin-claude-profiles-aa) on the Claude account the thread itself uses.
 
 A fork of [Auto Title](https://github.com/steveafrost/bb-plugin-auto-title) by Steve Frost (MIT), 0.4.0 at `1d29268`. What differs:
 
@@ -8,6 +8,15 @@ A fork of [Auto Title](https://github.com/steveafrost/bb-plugin-auto-title) by S
 - **Thread provider first.** In Automatic, title checks try the thread's provider before BB Cloud and AI plugins. The helper is an ordinary hidden thread, so a profiles plugin gives it the thread's account. First titles keep the original order.
 - **No custom endpoint.** The OpenAI-compatible endpoint route and its URL, model and API key settings are gone; providers, BB Cloud and AI plugins cover it.
 - **First check after the first message.** Checks run at 1, 10, 20… human messages instead of 10, 20…, so bb's quick first title is soon replaced by one from the thread's provider. The check waits up to ten seconds for bb's first title so it does not race it. Threads that existed before the plugin loaded are baselined as before.
+- **Its own id.** Plugin id `auto-title-aa`, so it installs next to the original. Disable the original with `bb plugin disable auto-title`, or both retitle every thread.
+
+## Install
+
+```sh
+bb plugin install git:https://github.com/abashev/bb-plugin-auto-title-aa.git@^0.6.0
+```
+
+Or install **Auto Title [AA]** from bb's plugin store.
 
 ## Set up
 
@@ -72,4 +81,4 @@ bb plugin install . --yes
 bb plugin reload auto-title-aa
 ```
 
-Requires BB 0.50.1 with host Plugin SDK 0.6.157 or newer. Released under MIT; see [LICENSE](LICENSE).
+Requires BB 0.51.0 with host Plugin SDK 0.6.216 or newer. Released under MIT; see [LICENSE](LICENSE).

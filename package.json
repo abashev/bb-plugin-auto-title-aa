@@ -1,6 +1,11 @@
 {
   "name": "bb-plugin-auto-title-aa",
   "version": "0.6.3",
+  "keywords": [
+    "bb-plugin",
+    "titles",
+    "threads"
+  ],
   "type": "module",
   "engines": {
     "bb": ">=0.51.0",
@@ -52,8 +57,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/abashev/bb-plugins.git",
-    "directory": "plugins/auto-title-aa"
+    "url": "git+https://github.com/abashev/bb-plugin-auto-title-aa.git"
   },
   "description": "Checks BB thread titles on the thread's own provider as the conversation changes."
 }

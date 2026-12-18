@@ -1,8 +1,13 @@
-# Auto Title AA
-
 Auto Title AA rechecks each thread after its first human message and then every ten. If the title still fits, it stays. If the conversation has moved to a different goal, Auto Title AA writes a new one. It leaves titles you set by hand alone when BB can distinguish them from generated titles.
 
-A fork of Steve Frost's Auto Title. Title checks run on the thread's own provider, with the model you prefer for that provider, and with Claude Profiles AA on the Claude account the thread itself uses.
+## A fork of Auto Title
+
+Auto Title [AA] is a fork of Steve Frost's [Auto Title](https://github.com/steveafrost/bb-plugin-auto-title) 0.4.0. What differs:
+
+- Title checks run on the thread's own provider first, with the model you prefer for that provider, and with Claude Profiles [AA] on the Claude account the thread itself uses.
+- The first check comes after the first human message instead of the tenth.
+- No custom OpenAI-compatible endpoint; providers, BB Cloud and AI plugins cover it.
+- Its own id, `auto-title-aa`. Disable the original, or both retitle every thread.
 
 ## Getting started
 

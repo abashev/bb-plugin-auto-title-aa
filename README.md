@@ -23,6 +23,8 @@ Or install **Auto Title [AA]** from bb's plugin store.
 1. Install Auto Title AA and open **Settings → Plugins → Auto Title [AA]**. Under **Configuration**, keep **Model source** on Automatic or pick one, set how many human messages pass between checks, and pick a **Preferred model** per provider if Auto is not what you want.
 2. To let Auto Title AA recognize BB’s machine-written titles, choose it under **Settings → AI services → Thread titles**. Leave commit messages and voice on their existing services.
 
+![Auto Title AA settings: model source, messages per title check and preferred model per provider](docs/settings.png)
+
 ```sh
 bb settings ai-services set thread-title auto-title --plugin auto-title-aa
 bb auto-title-aa sources
@@ -34,6 +36,10 @@ bb auto-title-aa retitle <thread-id>
 ```
 
 The last command explicitly replaces a title, even a protected one, and resumes automatic checks. Reloads catch up from the saved cursor; a gap spanning several milestones triggers at most one check.
+
+BB's **Regenerate title** action in the thread menu also uses Auto Title AA when it is chosen under **AI services → Thread titles**.
+
+![Regenerate title in a thread's menu](docs/regenerate-title.png)
 
 ## Model sources
 

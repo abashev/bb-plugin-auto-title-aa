@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-auto-title-aa",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "keywords": [
     "bb-plugin",
     "titles",
@@ -47,7 +47,11 @@
     "vitest": "^4.1.11"
   },
   "bbMarketplace": {
-    "category": "thread-management"
+    "category": "thread-management",
+    "screenshots": [
+      "./docs/settings.png",
+      "./docs/marketplace/regenerate-title.png"
+    ]
   },
   "scripts": {
     "build": "bb plugin build",

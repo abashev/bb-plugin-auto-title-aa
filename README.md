@@ -51,7 +51,7 @@ BB's **Regenerate title** action in the thread menu also uses Auto Title AA when
 
 BB passes no thread ID to the title service. First titles have a 3.8-second budget and use a short opening sentence or a temporary title if inference fails. The first automatic check can then improve that title using the thread’s provider, including Codex Luna.
 
-For **Regenerate title**, the plugin matches the exact title and the opening task preview across active and archived threads. A unique match lets it use the thread’s provider. When generation needs more than 7.5 seconds, the plugin returns the current title before BB’s eight-second deadline and finishes in the background. It checks the title and thread identity again before writing. Incomplete or ambiguous search results skip the provider. If no source succeeds, the title stays unchanged. Use `bb auto-title-aa retitle <thread-id>` to bypass the search and allow more time.
+For **Regenerate title**, the plugin matches the exact title and the opening task preview across active and archived threads. Commands and skills the opening message invokes (such as `/spec-driven-development`) are left out of that comparison, because BB leaves them out of the task it sends. A unique match lets it use the thread’s provider. When generation needs more than 7.5 seconds, the plugin returns the current title before BB’s eight-second deadline and finishes in the background. It checks the title and thread identity again before writing. Incomplete or ambiguous search results skip the provider. If no source succeeds, the title stays unchanged. Use `bb auto-title-aa retitle <thread-id>` to bypass the search and allow more time.
 
 ### Title length
 

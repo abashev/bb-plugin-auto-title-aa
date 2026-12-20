@@ -9,6 +9,12 @@ const MAX_AGE = 7 * 24 * 60 * 60_000;
 const HEADING = "You create concise titles for coding tasks.\n";
 const receiptSchema = z.object({ title: z.string().max(500), at: z.number(), regenerate: z.boolean() });
 const receiptsSchema = z.array(receiptSchema).max(MAX_RECEIPTS);
+function opensTask(opening: string, task: string) {
+  return opening === task || (opening.endsWith("...") && opening.length > 3 && task.startsWith(opening.slice(0, -3)));
+}
+function withoutCommands(opening: string, commands: readonly string[]) {
+  return commands.reduce((text, command) => text.split(command).join(" "), opening).replace(/\s+/gu, " ").trim();
+}
 function deadline<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const abort = () => reject(signal.reason);
@@ -39,14 +45,16 @@ export function createTitleService(bb: BbPluginApi, lifetime: AbortSignal, compl
 
   // BB supplies no thread ID. Two issues can share a title, so also match
   // BB's whitespace-normalized opening task (titleFallback is width-limited).
-  async function regenerationThread(title: string, task: string, signal: AbortSignal) {
+  // The task leaves out the commands and skills the opening message invokes;
+  // titleFallback keeps them.
+  async function regenerationThread(title: string, task: string, commands: readonly string[], signal: AbortSignal) {
     if (!title || !task) return;
     const { active, archived } = await bb.sdk.threads.search({ query: title, limitPerGroup: "50", signal });
     if ([active, archived].some(group => group.totalCapped || group.results.length < group.total)) return;
     const matches = [...active.results, ...archived.results].filter(({ thread }) => {
       const opening = thread.titleFallback;
       if (thread.title !== title || !opening || thread.originPluginId === bb.pluginId) return false;
-      return opening === task || (opening.endsWith("...") && opening.length > 3 && task.startsWith(opening.slice(0, -3)));
+      return opensTask(opening, task) || (commands.length > 0 && opensTask(withoutCommands(opening, commands), task));
     });
     const [match] = matches;
     if (!match || matches.length !== 1) return;
@@ -56,11 +64,11 @@ export function createTitleService(bb: BbPluginApi, lifetime: AbortSignal, compl
 
   // Returning the unchanged title releases BB's eight-second service call.
   // Recheck identity and title before applying a slower result ourselves.
-  async function finishLater(work: ReturnType<typeof complete>, owner: Thread, task: string, signal: AbortSignal) {
+  async function finishLater(work: ReturnType<typeof complete>, owner: Thread, task: string, commands: readonly string[], signal: AbortSignal) {
     try {
       const result = await work;
       if (!owner.title || result.verdict !== "replace" || result.title === owner.title) return;
-      const latest = await regenerationThread(owner.title, task, signal);
+      const latest = await regenerationThread(owner.title, task, commands, signal);
       signal.throwIfAborted();
       if (latest?.id !== owner.id) return;
       await bb.sdk.threads.update({ threadId: owner.id, title: result.title });
@@ -79,6 +87,7 @@ export function createTitleService(bb: BbPluginApi, lifetime: AbortSignal, compl
       const body = prompt.split("\nTask:\n", 2)[1] ?? "";
       const titleLine = /\nThe thread is currently titled "([^\n]*)"\. If that title still describes the task as it stands,/.exec(prompt);
       const current = titleLine?.[1] ?? null;
+      const commands = /\nThe prompt invokes these commands or skills: ([^\n]*?)\. They name how/u.exec(prompt)?.[1]?.split(", ").filter(Boolean) ?? [];
       const task = body.split(/\n\n(?:Later messages from the user|The agent's latest replies|The thread is currently titled|Write the title)/u, 1)[0] ?? "";
       const later = /\nLater messages from the user[^\n]*:\n([\s\S]*?)(?:\n\n|$)/u.exec(body)?.[1];
       const messages = [task.slice(0, 4000), ...(later?.split("\n").slice(0, 8) ?? []).map((line) => line.slice(0, 600))];
@@ -88,7 +97,7 @@ export function createTitleService(bb: BbPluginApi, lifetime: AbortSignal, compl
       const active = AbortSignal.any([signal, lifetime, cancel.signal, AbortSignal.timeout(60_000)]);
       let owner: Thread | undefined;
       const resolveThread = current === null ? undefined : async () => {
-        owner = await regenerationThread(current, task.trim(), waiting);
+        owner = await regenerationThread(current, task.trim(), commands, waiting);
         return owner;
       };
       const work = complete(JSON.stringify({ title: current, force: true, messages }), active, resolveThread);
@@ -102,7 +111,7 @@ export function createTitleService(bb: BbPluginApi, lifetime: AbortSignal, compl
         signal.throwIfAborted();
         lifetime.throwIfAborted();
         if (timeout.aborted && owner && current && titleWidth(current) <= MAX_WIDTH) {
-          void finishLater(work, owner, task.trim(), active);
+          void finishLater(work, owner, task.trim(), commands, active);
           return current;
         }
         cancel.abort();

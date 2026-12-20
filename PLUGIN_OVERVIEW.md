@@ -14,11 +14,7 @@ Auto Title [AA] is a fork of Steve Frost's [Auto Title](https://github.com/steve
 1. Open **Settings → Plugins → Auto Title [AA]**. Under **Configuration**, keep the model source on **Automatic**, optionally change the ten-message interval, and pick a **Preferred model** for each provider if Auto is not what you want.
 2. Under **Settings → AI services**, choose **Auto Title AA** for thread titles. This lets the plugin recognize first titles and new titles written by BB’s **Regenerate title** action.
 
-![Auto Title AA settings: model source, messages per title check and preferred model per provider](https://raw.githubusercontent.com/abashev/bb-plugin-auto-title-aa/main/docs/settings.png)
-
-For a title check, Automatic starts with a short hidden helper on the thread's own provider, then tries BB Cloud and installed plugins that publish compatible completion RPCs. Regeneration can use the same helper when the title and opening task preview identify one thread. A new thread’s first title skips the helper. Auto recognizes small models including Codex Luna and Claude Haiku. Model calls use that source's billing or quota.
-
-![Regenerate title in a thread's menu](https://raw.githubusercontent.com/abashev/bb-plugin-auto-title-aa/main/docs/regenerate-title.png)
+For a title check, Automatic starts with a short hidden helper on the thread's own provider, then tries BB Cloud and installed plugins that publish compatible completion RPCs. Regeneration can use the same helper when the title and opening task preview identify one thread, also when its opening message invokes a command or skill. A new thread’s first title skips the helper. Auto recognizes small models including Codex Luna and Claude Haiku. Model calls use that source's billing or quota.
 
 ## What gets renamed
 

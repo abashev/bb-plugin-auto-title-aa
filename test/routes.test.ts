@@ -11,7 +11,8 @@ const input = '{"title":"Old title","force":true,"messages":["A new goal"]}';
 const target = makeThreadResponse({ id: "target", providerId: "codex", environmentId: "environment", title: "Work on GitHub issue", titleFallback: "Fix Unicode line..." });
 afterEach(() => vi.unstubAllGlobals());
 
-function fixture(settings: Partial<ModelSettings> = {}, options: { modes?: string[]; preferred?: string; models?: string[] } = {}) {
+function fixture(settings: Partial<ModelSettings> = {}, options: { modes?: string[]; preferred?: string; models?: string[]; thread?: typeof target } = {}) {
+  const owner = options.thread ?? target;
   const calls: string[] = [];
   const service = (pluginId: string, rank: number, ready = true) => ({ pluginId, id: pluginId, tasks: ["thread-title"], automaticRank: rank, status: { ready } });
   const aiServices = vi.fn(async () => ({ services: [service("bb-ai", 0), service("auto-title", 1), service("not-ready", 2, false), service("faster", 3), service("slower", 4)] }));
@@ -27,7 +28,7 @@ function fixture(settings: Partial<ModelSettings> = {}, options: { modes?: strin
   const remove = vi.fn(async (_args: unknown) => {});
   type Group = { total: number; totalCapped: boolean; results: { thread: typeof target }[] };
   const search = vi.fn(async (): Promise<{ active: Group; archived: Group }> => ({
-    active: { total: 1, totalCapped: false, results: [{ thread: target }] },
+    active: { total: 1, totalCapped: false, results: [{ thread: owner }] },
     archived: { total: 0, totalCapped: false, results: [] },
   }));
   const output = vi.fn(async () => ({ output: replace }));
@@ -35,7 +36,7 @@ function fixture(settings: Partial<ModelSettings> = {}, options: { modes?: strin
   const sdk = {
     plugins: { experimental_discoverRpc: async () => plugins.flatMap((pluginId) => ["chat.complete", "models.list"].map((method) => ({ pluginId, method, displayName: pluginId }))), callRpc },
     system: { aiServices }, environments: { get: async () => ({ hostId: "host" }) }, providers: { list: async () => [{ id: target.providerId, available: true, capabilities: { permissionModes: options.modes ?? ["full"] } }], models: async () => ({ models: (options.models ?? ["large", "test-mini"]).map((id) => ({ id })) }) },
-    threads: { spawn, stop, search, delete: remove, get: async ({ threadId }: { threadId: string }) => threadId === target.id ? target : { status: "idle", deletedAt: null }, output, update },
+    threads: { spawn, stop, search, delete: remove, get: async ({ threadId }: { threadId: string }) => threadId === owner.id ? owner : { status: "idle", deletedAt: null }, output, update },
   };
   const api = { storage: { kv: { get: vi.fn(), set: vi.fn() } }, pluginId: "auto-title", sdk, log: { info: vi.fn(), warn: vi.fn() } } as unknown as BbPluginApi;
   const routes = createRoutes(api, async () => ({ modelSource: "automatic", ...settings }), async () => options.preferred);
@@ -157,6 +158,19 @@ it("regenerates through the matching Codex thread when two issues have the same 
   expect(await f.regenerate()).toBe("A new goal");
   expect(f.spawn).toHaveBeenCalledWith(expect.objectContaining({ lifecycleOwnerThreadId: target.id, model: "gpt-6-luna" }));
   expect(f.remove).toHaveBeenCalledOnce();
+});
+
+it("matches a thread whose opening message invokes a skill, which BB leaves out of the task", async () => {
+  const opening = { ...target, titleFallback: "Continue the plugin /spec-driven-development find where bili..." };
+  const f = fixture({ modelSource: "provider" }, { ...codex, thread: opening });
+  const prompt = (task: string) => "You create concise titles for coding tasks.\n\n" +
+    "The prompt invokes these commands or skills: /spec-driven-development. They name how the work is carried out, so title the work they are applied to.\n\n" +
+    `Task:\n${task}\n\nThe thread is currently titled "Work on GitHub issue". If that title still describes the task as it stands, reply with it unchanged.`;
+  const complete = f.titleService.declaration.complete!;
+  expect(await complete(prompt("Continue the plugin find where bili is installed"), { signal: signal() })).toBe("A new goal");
+  expect(f.spawn).toHaveBeenCalledWith(expect.objectContaining({ lifecycleOwnerThreadId: target.id }));
+  await expect(complete(prompt("Continue another plugin"), { signal: signal() })).rejects.toThrow("current title was kept");
+  expect(f.spawn).toHaveBeenCalledOnce();
 });
 
 it("does not guess a provider for duplicate or incomplete matches", async () => {

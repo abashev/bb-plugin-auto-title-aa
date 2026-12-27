@@ -14,6 +14,8 @@ const SOURCE_KEY = "modelSource";
 const INTERVAL_KEY = "interval";
 /** How long the first check waits for bb's first title. */
 const FIRST_TITLE_WAIT_MS = 10_000;
+/** How long the first check waits for a new thread's worktree, which can run a setup script. */
+const ENVIRONMENT_WAIT_MS = 120_000;
 
 export default function plugin(bb: BbPluginApi) {
   const pluginId = bb.pluginId;
@@ -94,6 +96,16 @@ export default function plugin(bb: BbPluginApi) {
       await new Promise((resolve) => setTimeout(resolve, 500));
       signal.throwIfAborted();
       current = await threads.get({ threadId, signal });
+    }
+    // bb attaches a worktree to its thread only once it is created. Until then the
+    // provider helper has no machine to run on, and a failed check isn't repeated.
+    if (!force && current.environmentId === null && isNew(current) && ["automatic", "provider"].includes(await readSource())) {
+      const attached = Date.now() + ENVIRONMENT_WAIT_MS;
+      while (current.environmentId === null && current.status !== "error" && Date.now() < attached) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        signal.throwIfAborted();
+        current = await threads.get({ threadId, signal });
+      }
     }
     if (!force) {
       const title = await observeTitle(current, state.title);

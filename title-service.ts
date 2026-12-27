@@ -6,6 +6,7 @@ import type { createRoutes, Thread } from "./routes";
 const CACHE_KEY = "service-titles:v1";
 const MAX_RECEIPTS = 256;
 const MAX_AGE = 7 * 24 * 60 * 60_000;
+const PAGE_SIZE = 200;
 const HEADING = "You create concise titles for coding tasks.\n";
 const receiptSchema = z.object({ title: z.string().max(500), at: z.number(), regenerate: z.boolean() });
 const receiptsSchema = z.array(receiptSchema).max(MAX_RECEIPTS);
@@ -49,17 +50,23 @@ export function createTitleService(bb: BbPluginApi, lifetime: AbortSignal, compl
   // titleFallback keeps them.
   async function regenerationThread(title: string, task: string, commands: readonly string[], signal: AbortSignal) {
     if (!title || !task) return;
-    const { active, archived } = await bb.sdk.threads.search({ query: title, limitPerGroup: "50", signal });
-    if ([active, archived].some(group => group.totalCapped || group.results.length < group.total)) return;
-    const matches = [...active.results, ...archived.results].filter(({ thread }) => {
-      const opening = thread.titleFallback;
-      if (thread.title !== title || !opening || thread.originPluginId === bb.pluginId) return false;
-      return opensTask(opening, task) || (commands.length > 0 && opensTask(withoutCommands(opening, commands), task));
-    });
+    // List active and archived threads instead of searching: search also matches
+    // message text, so a common title overflows its 50 results per group.
+    const matches = new Map<string, string>();
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const page = await bb.sdk.threads.list({ limit: PAGE_SIZE, offset, signal });
+      for (const thread of page) {
+        const opening = thread.titleFallback;
+        if (thread.title !== title || !opening || thread.originPluginId === bb.pluginId) continue;
+        if (opensTask(opening, task) || (commands.length > 0 && opensTask(withoutCommands(opening, commands), task))) matches.set(thread.id, opening);
+      }
+      if (page.length < PAGE_SIZE) break;
+    }
     const [match] = matches;
-    if (!match || matches.length !== 1) return;
-    const current = await bb.sdk.threads.get({ threadId: match.thread.id, signal });
-    if (current.title === title && current.titleFallback === match.thread.titleFallback && current.deletedAt === null) return current;
+    if (!match || matches.size !== 1) return;
+    const [threadId, opening] = match;
+    const current = await bb.sdk.threads.get({ threadId, signal });
+    if (current.title === title && current.titleFallback === opening && current.deletedAt === null) return current;
   }
 
   // Returning the unchanged title releases BB's eight-second service call.

@@ -18,7 +18,7 @@ For a title check, Automatic starts with a short hidden helper on the thread's o
 
 ## What gets renamed
 
-The plugin looks at the conversation’s overall goal, not just the last request. A debugging detour or a more specific follow-up doesn’t need a new title. If a source doesn’t answer, Auto Title AA leaves the current title in place. The first check waits a few seconds for BB's quick first title, then replaces it if the thread's provider writes a better one.
+The plugin looks at the conversation’s overall goal, not just the last request. A debugging detour or a more specific follow-up doesn’t need a new title. If a source doesn’t answer, Auto Title AA leaves the current title in place. The first check waits for BB's quick first title and, in a new worktree, for the worktree to be created. It then replaces the title if the thread's provider writes a better one.
 
 The model gets up to three attempts to write a complete sentence in 40 characters, including the final period. The plugin removes the period before saving the first result that fits. A slow regeneration may finish after the button stops spinning.
 

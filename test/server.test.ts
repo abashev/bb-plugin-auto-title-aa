@@ -85,7 +85,7 @@ describe("Auto Title", () => {
 
   it("checks a thread started after load at its first message, once bb's first title lands", async () => {
     const f = await fixture();
-    f.patch({ createdAt: Date.now() }); // created after the plugin loaded
+    f.patch({ createdAt: Date.now(), environmentId: "environment" }); // created after the plugin loaded
     completion.mockResolvedValueOnce(replacement); // bb's first title, through this plugin's service
     completion.mockResolvedValueOnce('{"verdict":"replace","title":"Garden irrigation plan"}');
     f.rows.push(request(1));
@@ -94,6 +94,38 @@ describe("Auto Title", () => {
     expect(completion).toHaveBeenCalledTimes(2);
     expect(f.update).toHaveBeenCalledExactlyOnceWith({ threadId: thread.id, title: "Garden irrigation plan" });
     expect(await f.bb.storage.kv.get(key)).toMatchObject({ count: 1, milestone: 1, title: { lastMachineTitle: "Garden irrigation plan", protected: false } });
+  });
+
+  it("waits for a new thread's worktree before asking the thread's provider", async () => {
+    const f = await fixture(requests(1));
+    f.patch({ createdAt: Date.now(), environmentId: null, title: await f.service() });
+    completion.mockClear();
+    const checked = f.emit(1);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(completion).not.toHaveBeenCalled();
+    f.patch({ environmentId: "environment" });
+    await checked;
+    expect(completion).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a hand rename made while the worktree is being created", async () => {
+    const f = await fixture(requests(1));
+    f.patch({ createdAt: Date.now(), environmentId: null, title: await f.service() });
+    completion.mockClear();
+    setTimeout(() => f.patch({ environmentId: "environment", title: "My name" }), 100);
+    await f.emit(1);
+    expect(completion).not.toHaveBeenCalled();
+    expect(f.update).not.toHaveBeenCalled();
+    expect(await f.bb.storage.kv.get(key)).toMatchObject({ title: { protected: true } });
+  });
+
+  it.each(["setup failed", "source needs no machine"])("does not wait for a worktree when the %s", async (reason) => {
+    const f = await fixture(requests(1));
+    f.patch({ createdAt: Date.now(), environmentId: null, title: await f.service(), ...(reason === "setup failed" ? { status: "error" as const } : {}) });
+    if (reason !== "setup failed") await f.bb.storage.kv.set("modelSource", "cloud");
+    completion.mockClear();
+    await f.emit(1);
+    expect(completion).toHaveBeenCalledOnce();
   });
 
   it("keeps the model source and interval in plugin storage, editable from RPC and CLI", async () => {

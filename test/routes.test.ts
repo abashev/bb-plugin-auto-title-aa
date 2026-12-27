@@ -26,26 +26,24 @@ function fixture(settings: Partial<ModelSettings> = {}, options: { modes?: strin
   const spawn = vi.fn(async (_args: unknown) => { calls.push("provider"); return { id: "helper" }; });
   const stop = vi.fn(async (_args: unknown) => {});
   const remove = vi.fn(async (_args: unknown) => {});
-  type Group = { total: number; totalCapped: boolean; results: { thread: typeof target }[] };
-  const search = vi.fn(async (): Promise<{ active: Group; archived: Group }> => ({
-    active: { total: 1, totalCapped: false, results: [{ thread: owner }] },
-    archived: { total: 0, totalCapped: false, results: [] },
-  }));
+  const listed = [owner];
+  const list = vi.fn(async ({ limit, offset = 0 }: { limit: number; offset?: number }) => listed.slice(offset, offset + limit));
   const output = vi.fn(async () => ({ output: replace }));
   const update = vi.fn(async ({ title }: { title: string }) => ({ ...target, title }));
   const sdk = {
     plugins: { experimental_discoverRpc: async () => plugins.flatMap((pluginId) => ["chat.complete", "models.list"].map((method) => ({ pluginId, method, displayName: pluginId }))), callRpc },
     system: { aiServices }, environments: { get: async () => ({ hostId: "host" }) }, providers: { list: async () => [{ id: target.providerId, available: true, capabilities: { permissionModes: options.modes ?? ["full"] } }], models: async () => ({ models: (options.models ?? ["large", "test-mini"]).map((id) => ({ id })) }) },
-    threads: { spawn, stop, search, delete: remove, get: async ({ threadId }: { threadId: string }) => threadId === owner.id ? owner : { status: "idle", deletedAt: null }, output, update },
+    threads: { spawn, stop, list, delete: remove, get: async ({ threadId }: { threadId: string }) => threadId === owner.id ? owner : { status: "idle", deletedAt: null }, output, update },
   };
-  const api = { storage: { kv: { get: vi.fn(), set: vi.fn() } }, pluginId: "auto-title", sdk, log: { info: vi.fn(), warn: vi.fn() } } as unknown as BbPluginApi;
+  const warn = vi.fn((_message: string) => {});
+  const api = { storage: { kv: { get: vi.fn(), set: vi.fn() } }, pluginId: "auto-title", sdk, log: { info: vi.fn(), warn } } as unknown as BbPluginApi;
   const routes = createRoutes(api, async () => ({ modelSource: "automatic", ...settings }), async () => options.preferred);
   const titleService = createTitleService(api, signal(), routes.complete);
   const regenerate = (task = "Fix Unicode line endings") => titleService.declaration.complete!(
     `You create concise titles for coding tasks.\n\nTask:\n${task}\n\nThe thread is currently titled "Work on GitHub issue". If that title still describes the task as it stands, reply with it unchanged.`,
     { signal: signal() },
   );
-  return { routes, calls, callRpc, spawn, stop, remove, search, regenerate, output, update, titleService };
+  return { routes, calls, callRpc, spawn, stop, remove, list, listed, warn, regenerate, output, update, titleService };
 }
 
 it("tries Cloud and ranked ready plugins in order, skipping self and failures", async () => {
@@ -148,12 +146,7 @@ it("checks a Codex milestone using Luna when the catalog has no mini model", asy
 
 it("regenerates through the matching Codex thread when two issues have the same title", async () => {
   const f = fixture({}, codex);
-  f.search.mockResolvedValue({
-    active: { total: 2, totalCapped: false, results: [
-      { thread: { ...target, id: "different", titleFallback: "Fix another issue" } }, { thread: target },
-    ] },
-    archived: { total: 0, totalCapped: false, results: [] },
-  });
+  f.listed.unshift({ ...target, id: "different", titleFallback: "Fix another issue" });
   f.callRpc.mockRejectedValue(new Error("offline"));
   expect(await f.regenerate()).toBe("A new goal");
   expect(f.spawn).toHaveBeenCalledWith(expect.objectContaining({ lifecycleOwnerThreadId: target.id, model: "gpt-6-luna" }));
@@ -173,22 +166,37 @@ it("matches a thread whose opening message invokes a skill, which BB leaves out 
   expect(f.spawn).toHaveBeenCalledOnce();
 });
 
-it("does not guess a provider for duplicate or incomplete matches", async () => {
+it("finds the thread past the first page, however many other threads mention its title", async () => {
   const f = fixture({ modelSource: "provider" }, codex);
-  for (const archived of [
-    { total: 1, totalCapped: false, results: [{ thread: { ...target, id: "other" } }] },
-    { total: 51, totalCapped: true, results: [] },
-  ]) {
-    f.search.mockResolvedValue({ active: { total: 1, totalCapped: false, results: [{ thread: target }] }, archived });
-    await expect(f.regenerate()).rejects.toThrow("current title was kept");
-  }
+  f.listed.unshift(...Array.from({ length: 450 }, (_, i) => ({ ...target, id: `other-${i}`, title: `Work on GitHub issue ${i}` })));
+  expect(await f.regenerate()).toBe("A new goal");
+  expect(f.spawn).toHaveBeenCalledWith(expect.objectContaining({ lifecycleOwnerThreadId: target.id }));
+});
+
+it("does not guess a provider for duplicate matches or a list that fails partway", async () => {
+  const f = fixture({ modelSource: "provider" }, codex);
+  f.listed.push(...Array.from({ length: 250 }, (_, i) => ({ ...target, id: `other-${i}`, title: "Other" })), { ...target, id: "duplicate", archivedAt: 1 });
+  await expect(f.regenerate()).rejects.toThrow("current title was kept");
+  f.listed.pop();
+  f.list.mockResolvedValueOnce(f.listed.slice(0, 200)).mockRejectedValueOnce(new Error("offline"));
+  await expect(f.regenerate()).rejects.toThrow("current title was kept");
   expect(f.spawn).not.toHaveBeenCalled();
+});
+
+it("logs why a source failed without logging the model's reply", async () => {
+  const f = fixture({ modelSource: "provider" }, codex);
+  await expect(f.routes.complete(input, signal(), { ...target, environmentId: null })).rejects.toThrow("No title model");
+  expect(f.warn).toHaveBeenCalledWith("Auto Title source provider failed: Error: No host available for an isolated provider helper");
+  f.output.mockResolvedValue({ output: "private words {private}" });
+  await expect(f.routes.complete(input, signal(), target)).rejects.toThrow("No title model");
+  expect(f.warn).toHaveBeenLastCalledWith("Auto Title source provider failed: Error: Unusable title verdict");
+  expect(JSON.stringify(f.warn.mock.calls)).not.toContain("private");
 });
 
 it("does not search or launch helpers when regeneration is pinned to Cloud", async () => {
   const f = fixture({ modelSource: "cloud" }, codex);
   expect(await f.regenerate()).toBe("A new goal");
-  expect(f.search).not.toHaveBeenCalled();
+  expect(f.list).not.toHaveBeenCalled();
   expect(f.spawn).not.toHaveBeenCalled();
 });
 
@@ -284,12 +292,9 @@ it.each([false, true])("finishes slow rewrites only while the original title sti
     timeout.abort();
     expect(await title).toBe(target.title);
     expect(f.update).not.toHaveBeenCalled();
-    if (renamed) f.search.mockResolvedValue({
-      active: { total: 0, totalCapped: false, results: [] },
-      archived: { total: 0, totalCapped: false, results: [] },
-    });
+    if (renamed) f.listed.length = 0;
     finish(reply("Maven formatting."));
-    await vi.waitFor(() => expect(f.search).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(f.list).toHaveBeenCalledTimes(2));
     if (renamed) expect(f.update).not.toHaveBeenCalled();
     else expect(f.update).toHaveBeenCalledWith(expect.objectContaining({ threadId: target.id, title: "Maven formatting" }));
   } finally {
